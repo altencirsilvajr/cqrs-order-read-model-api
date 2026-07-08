@@ -7,12 +7,16 @@ using CqrsOrderReadModelApi.Infrastructure.Projections;
 
 namespace CqrsOrderReadModelApi.IntegrationTests;
 
-public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
+public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
 {
     private readonly string _databaseRootPath = Path.Combine(
         Path.GetTempPath(),
         "cqrs-order-read-model-api-tests",
         Guid.NewGuid().ToString("N"));
+
+    protected virtual bool EnableBackgroundWorker => false;
+
+    protected virtual int ProjectionPollIntervalMilliseconds => 500;
 
     public string WriteModelPath => Path.Combine(_databaseRootPath, "write-model.db");
 
@@ -29,22 +33,27 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, 
             {
                 ["Persistence:WriteModelPath"] = WriteModelPath,
                 ["Persistence:ReadModelPath"] = ReadModelPath,
-                ["Projection:EnableBackgroundWorker"] = "false"
+                ["Projection:EnableBackgroundWorker"] = EnableBackgroundWorker.ToString(),
+                ["Projection:PollIntervalMilliseconds"] = ProjectionPollIntervalMilliseconds.ToString()
             });
         });
-        builder.ConfigureServices(services =>
-        {
-            var descriptorsToRemove = services
-                .Where(descriptor =>
-                    descriptor.ServiceType == typeof(IHostedService)
-                    && descriptor.ImplementationType == typeof(OrderOutboxProjectionWorker))
-                .ToArray();
 
-            foreach (var descriptor in descriptorsToRemove)
+        if (!EnableBackgroundWorker)
+        {
+            builder.ConfigureServices(services =>
             {
-                services.Remove(descriptor);
-            }
-        });
+                var descriptorsToRemove = services
+                    .Where(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType == typeof(OrderOutboxProjectionWorker))
+                    .ToArray();
+
+                foreach (var descriptor in descriptorsToRemove)
+                {
+                    services.Remove(descriptor);
+                }
+            });
+        }
     }
 
     protected override void Dispose(bool disposing)
