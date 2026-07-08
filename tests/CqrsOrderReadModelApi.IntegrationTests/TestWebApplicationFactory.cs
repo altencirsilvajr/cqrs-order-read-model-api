@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using CqrsOrderReadModelApi.Infrastructure.Projections;
 
 namespace CqrsOrderReadModelApi.IntegrationTests;
 
@@ -28,6 +31,19 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, 
                 ["Persistence:ReadModelPath"] = ReadModelPath,
                 ["Projection:EnableBackgroundWorker"] = "false"
             });
+        });
+        builder.ConfigureServices(services =>
+        {
+            var descriptorsToRemove = services
+                .Where(descriptor =>
+                    descriptor.ServiceType == typeof(IHostedService)
+                    && descriptor.ImplementationType == typeof(OrderOutboxProjectionWorker))
+                .ToArray();
+
+            foreach (var descriptor in descriptorsToRemove)
+            {
+                services.Remove(descriptor);
+            }
         });
     }
 
