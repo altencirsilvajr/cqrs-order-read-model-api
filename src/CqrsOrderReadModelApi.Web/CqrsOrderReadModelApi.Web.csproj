@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\CqrsOrderReadModelApi.Application\CqrsOrderReadModelApi.Application.csproj" />
+    <ProjectReference Include="..\CqrsOrderReadModelApi.Infrastructure\CqrsOrderReadModelApi.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
