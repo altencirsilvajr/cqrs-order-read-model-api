@@ -1,3 +1,5 @@
+using CqrsOrderReadModelApi.Application.Orders;
+using CqrsOrderReadModelApi.Application.Orders.GetOrderReadModel;
 using CqrsOrderReadModelApi.Application.Orders.PlaceOrder;
 using CqrsOrderReadModelApi.Infrastructure;
 using CqrsOrderReadModelApi.Infrastructure.Persistence;
@@ -49,6 +51,33 @@ app.MapPost("/api/orders", async (
             [exception.ParamName ?? "request"] = [exception.Message]
         });
     }
+});
+
+app.MapGet("/api/orders/{orderId:guid}", async (
+    Guid orderId,
+    IGetOrderReadModelUseCase useCase,
+    CancellationToken cancellationToken) =>
+{
+    var result = await useCase.ExecuteAsync(new GetOrderReadModelQuery(orderId), cancellationToken);
+    var response = new OrderReadModelResponse(
+        result.ProjectionStatus.ToString(),
+        result.OrderId,
+        result.CustomerName,
+        result.TotalAmount,
+        result.Currency,
+        result.PlacedAtUtc,
+        result.ReadModelVersion,
+        result.WriteModelVersion,
+        result.LastProjectedAtUtc,
+        result.LastEventOccurredAtUtc,
+        result.ProjectionLagMilliseconds);
+
+    return result.ProjectionStatus switch
+    {
+        OrderReadProjectionStatus.NotFound => Results.NotFound(response),
+        OrderReadProjectionStatus.Pending => Results.Accepted($"/api/orders/{orderId}", response),
+        _ => Results.Ok(response)
+    };
 });
 
 app.Run();

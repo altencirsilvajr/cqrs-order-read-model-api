@@ -1,5 +1,6 @@
 using CqrsOrderReadModelApi.Application.Abstractions;
 using CqrsOrderReadModelApi.Application.Orders;
+using CqrsOrderReadModelApi.Application.Orders.GetOrderReadModel;
 using CqrsOrderReadModelApi.Application.Orders.PlaceOrder;
 using CqrsOrderReadModelApi.Infrastructure.Configuration;
 using CqrsOrderReadModelApi.Infrastructure.Orders;
@@ -63,7 +64,10 @@ public static class DependencyInjection
 
         services.AddScoped<IOrderOutboxProjectionProcessor, OrderOutboxProjectionProcessor>();
         services.AddScoped<IOrderEventOutbox, EfCoreOrderEventOutbox>();
+        services.AddScoped<IOrderProjectionStatusReader, EfCoreOrderProjectionStatusReader>();
+        services.AddScoped<IOrderSummaryReader, EfCoreOrderSummaryReader>();
         services.AddScoped<IOrderWriteRepository, EfCoreOrderWriteRepository>();
+        services.AddScoped<IGetOrderReadModelUseCase, GetOrderReadModelUseCase>();
         services.AddScoped<IWriteModelUnitOfWork, EfCoreWriteModelUnitOfWork>();
         services.AddScoped<IPlaceOrderUseCase, PlaceOrderUseCase>();
         services.AddSingleton<IClock, SystemClock>();
