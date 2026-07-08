@@ -25,7 +25,8 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, 
             configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Persistence:WriteModelPath"] = WriteModelPath,
-                ["Persistence:ReadModelPath"] = ReadModelPath
+                ["Persistence:ReadModelPath"] = ReadModelPath,
+                ["Projection:EnableBackgroundWorker"] = "false"
             });
         });
     }

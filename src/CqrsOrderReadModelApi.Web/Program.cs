@@ -15,7 +15,10 @@ app.UseExceptionHandler();
 using (var scope = app.Services.CreateScope())
 {
     var writeDbContext = scope.ServiceProvider.GetRequiredService<OrdersWriteDbContext>();
+    var readDbContext = scope.ServiceProvider.GetRequiredService<OrdersReadDbContext>();
+
     await writeDbContext.Database.EnsureCreatedAsync();
+    await readDbContext.Database.EnsureCreatedAsync();
 }
 
 app.MapGet("/", () => Results.Ok(new

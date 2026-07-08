@@ -4,6 +4,7 @@ using CqrsOrderReadModelApi.Application.Orders.PlaceOrder;
 using CqrsOrderReadModelApi.Infrastructure.Configuration;
 using CqrsOrderReadModelApi.Infrastructure.Orders;
 using CqrsOrderReadModelApi.Infrastructure.Persistence;
+using CqrsOrderReadModelApi.Infrastructure.Projections;
 using CqrsOrderReadModelApi.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,15 @@ public static class DependencyInjection
             .AddOptions<PersistenceOptions>()
             .Bind(configuration.GetSection(PersistenceOptions.SectionName));
 
+        services
+            .AddOptions<ProjectionOptions>()
+            .Bind(configuration.GetSection(ProjectionOptions.SectionName));
+
+        var projectionOptions = configuration
+            .GetSection(ProjectionOptions.SectionName)
+            .Get<ProjectionOptions>()
+            ?? new ProjectionOptions();
+
         services.AddDbContext<OrdersWriteDbContext>((serviceProvider, options) =>
         {
             var persistenceOptions = serviceProvider
@@ -37,11 +47,31 @@ public static class DependencyInjection
             options.UseSqlite($"Data Source={writeModelPath}");
         });
 
+        services.AddDbContext<OrdersReadDbContext>((serviceProvider, options) =>
+        {
+            var persistenceOptions = serviceProvider
+                .GetRequiredService<IOptions<PersistenceOptions>>()
+                .Value;
+
+            var readModelPath = ResolvePath(
+                serviceProvider.GetRequiredService<IHostEnvironment>().ContentRootPath,
+                persistenceOptions.ReadModelPath);
+
+            EnsureParentDirectory(readModelPath);
+            options.UseSqlite($"Data Source={readModelPath}");
+        });
+
+        services.AddScoped<IOrderOutboxProjectionProcessor, OrderOutboxProjectionProcessor>();
         services.AddScoped<IOrderEventOutbox, EfCoreOrderEventOutbox>();
         services.AddScoped<IOrderWriteRepository, EfCoreOrderWriteRepository>();
         services.AddScoped<IWriteModelUnitOfWork, EfCoreWriteModelUnitOfWork>();
         services.AddScoped<IPlaceOrderUseCase, PlaceOrderUseCase>();
         services.AddSingleton<IClock, SystemClock>();
+
+        if (projectionOptions.EnableBackgroundWorker)
+        {
+            services.AddHostedService<OrderOutboxProjectionWorker>();
+        }
 
         return services;
     }
