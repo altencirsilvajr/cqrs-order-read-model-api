@@ -37,6 +37,7 @@ public static class DependencyInjection
             options.UseSqlite($"Data Source={writeModelPath}");
         });
 
+        services.AddScoped<IOrderEventOutbox, EfCoreOrderEventOutbox>();
         services.AddScoped<IOrderWriteRepository, EfCoreOrderWriteRepository>();
         services.AddScoped<IWriteModelUnitOfWork, EfCoreWriteModelUnitOfWork>();
         services.AddScoped<IPlaceOrderUseCase, PlaceOrderUseCase>();
