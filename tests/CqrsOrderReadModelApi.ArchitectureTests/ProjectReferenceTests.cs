@@ -8,6 +8,7 @@ public sealed class ProjectReferenceTests
     private const string ApplicationProject = "src/CqrsOrderReadModelApi.Application/CqrsOrderReadModelApi.Application.csproj";
     private const string InfrastructureProject = "src/CqrsOrderReadModelApi.Infrastructure/CqrsOrderReadModelApi.Infrastructure.csproj";
     private const string WebProject = "src/CqrsOrderReadModelApi.Web/CqrsOrderReadModelApi.Web.csproj";
+    private const string DashboardProject = "src/CqrsOrderReadModelApi.Dashboard/CqrsOrderReadModelApi.Dashboard.csproj";
     private const string DomainTestsProject = "tests/CqrsOrderReadModelApi.DomainTests/CqrsOrderReadModelApi.DomainTests.csproj";
     private const string IntegrationTestsProject = "tests/CqrsOrderReadModelApi.IntegrationTests/CqrsOrderReadModelApi.IntegrationTests.csproj";
     private const string ArchitectureTestsProject = "tests/CqrsOrderReadModelApi.ArchitectureTests/CqrsOrderReadModelApi.ArchitectureTests.csproj";
@@ -18,6 +19,7 @@ public sealed class ProjectReferenceTests
         { ApplicationProject, [DomainProject] },
         { InfrastructureProject, [ApplicationProject] },
         { WebProject, [ApplicationProject, InfrastructureProject] },
+        { DashboardProject, [] },
         { DomainTestsProject, [DomainProject] },
         { IntegrationTestsProject, [WebProject] },
         { ArchitectureTestsProject, [] }

@@ -1,0 +1,336 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject CqrsOrderReadModelApi.Dashboard.Services.OrderFlowApiClient ApiClient
+
+<PageTitle>CQRS Dashboard</PageTitle>
+
+<section class="hero">
+    <div class="hero__copy">
+        <p class="eyebrow">Flow First</p>
+        <h2>Watch the request travel from command to projection.</h2>
+        <p class="hero__text">
+            This dashboard is local-only. It exists to make CQRS concrete: create a demo order, then
+            watch the write model, outbox, worker, and read model catch up.
+        </p>
+    </div>
+
+    <div class="hero__actions">
+        <button class="button button--primary" @onclick="CreateDemoOrderAsync" disabled="@_busy">
+            @(_busy ? "Creating..." : "Create Demo Order")
+        </button>
+        <button class="button button--ghost" @onclick="RefreshAsync" disabled="@_busy">
+            Refresh now
+        </button>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <section class="callout callout--error">
+        <strong>Dashboard could not reach the API.</strong>
+        <p>@_errorMessage</p>
+    </section>
+}
+
+@if (_overview is null)
+{
+    <section class="panel panel--loading">
+        <p>Loading dashboard state...</p>
+    </section>
+}
+else
+{
+    <section class="stats-grid">
+        <article class="stat-card">
+            <span>Total write orders</span>
+            <strong>@_overview.Metrics.TotalOrders</strong>
+        </article>
+        <article class="stat-card">
+            <span>Pending outbox messages</span>
+            <strong>@_overview.Metrics.PendingOutboxMessages</strong>
+        </article>
+        <article class="stat-card">
+            <span>Projected summaries</span>
+            <strong>@_overview.Metrics.ProjectedSummaries</strong>
+        </article>
+        <article class="stat-card">
+            <span>Worker cadence</span>
+            <strong>@_overview.ProjectionWorker.PollIntervalMilliseconds ms</strong>
+            <small>Delay @(_overview.ProjectionWorker.ProcessingDelayMilliseconds) ms</small>
+        </article>
+    </section>
+
+    <section class="content-grid">
+        <article class="panel">
+            <div class="panel__header">
+                <div>
+                    <p class="eyebrow">Recent orders</p>
+                    <h3>Choose a flow to inspect</h3>
+                </div>
+                <span class="muted">Updated @_overview.GeneratedAtUtc.ToLocalTime().ToString("HH:mm:ss")</span>
+            </div>
+
+            <div class="orders-list">
+                @foreach (var order in _overview.RecentOrders)
+                {
+                    var selected = _selectedOrderId == order.OrderId;
+                    <button class="order-row @(selected ? "order-row--selected" : null)" @onclick="() => SelectOrderAsync(order.OrderId)">
+                        <div>
+                            <strong>@order.CustomerName</strong>
+                            <span>@order.OrderId</span>
+                        </div>
+                        <div class="order-row__meta">
+                            <span class="badge @GetStatusClass(order.ProjectionStatus)">@order.ProjectionStatus</span>
+                            <small>@order.TotalAmount.ToString("0.00") @order.Currency</small>
+                        </div>
+                    </button>
+                }
+            </div>
+        </article>
+
+        <article class="panel panel--detail">
+            @if (_selectedOrder is null)
+            {
+                <div class="empty-state">
+                    <p>Select a recent order or create a demo order to inspect the flow.</p>
+                </div>
+            }
+            else
+            {
+                <div class="panel__header">
+                    <div>
+                        <p class="eyebrow">Selected order</p>
+                        <h3>@_selectedOrder.WriteModel?.CustomerName</h3>
+                    </div>
+                    <span class="badge @GetStatusClass(_selectedOrder.ProjectionStatus)">
+                        @_selectedOrder.ProjectionStatus
+                    </span>
+                </div>
+
+                <div class="pipeline">
+                    <article class="stage-card stage-card--done">
+                        <span class="stage-card__step">1</span>
+                        <h4>Write model</h4>
+                        @if (_selectedOrder.WriteModel is not null)
+                        {
+                            <p>Order persisted with version @_selectedOrder.WriteModel.Version.</p>
+                            <small>@_selectedOrder.WriteModel.PlacedAtUtc.ToLocalTime().ToString("HH:mm:ss.fff")</small>
+                        }
+                    </article>
+
+                    <article class="stage-card @(_selectedOrder.OutboxMessages.Count > 0 ? "stage-card--active" : "stage-card--idle")">
+                        <span class="stage-card__step">2</span>
+                        <h4>Outbox</h4>
+                        @if (_selectedOrder.OutboxMessages.Count > 0)
+                        {
+                            var message = _selectedOrder.OutboxMessages[0];
+                            <p>@message.EventType saved in outbox.</p>
+                            <small>@(message.IsPending ? "Pending consumption" : $"Processed at {message.ProcessedAtUtc?.ToLocalTime():HH:mm:ss.fff}")</small>
+                        }
+                        else
+                        {
+                            <p>No outbox message found.</p>
+                        }
+                    </article>
+
+                    <article class="stage-card @GetWorkerCardClass(_selectedOrder)">
+                        <span class="stage-card__step">3</span>
+                        <h4>Projection worker</h4>
+                        <p>@GetWorkerMessage(_selectedOrder)</p>
+                        <small>Poll @_overview.ProjectionWorker.PollIntervalMilliseconds ms + delay @_overview.ProjectionWorker.ProcessingDelayMilliseconds ms</small>
+                    </article>
+
+                    <article class="stage-card @(_selectedOrder.ReadModel is not null ? "stage-card--done" : "stage-card--idle")">
+                        <span class="stage-card__step">4</span>
+                        <h4>Read model</h4>
+                        @if (_selectedOrder.ReadModel is not null)
+                        {
+                            <p>Summary materialized at version @_selectedOrder.ReadModel.LastProjectedVersion.</p>
+                            <small>@_selectedOrder.ReadModel.LastProjectedAtUtc.ToLocalTime().ToString("HH:mm:ss.fff")</small>
+                        }
+                        else
+                        {
+                            <p>Summary not materialized yet.</p>
+                        }
+                    </article>
+                </div>
+
+                <div class="detail-grid">
+                    <section class="detail-card">
+                        <h4>API contract</h4>
+                        <dl>
+                            <div><dt>Status</dt><dd>@_selectedOrder.ApiReadModel.ProjectionStatus</dd></div>
+                            <div><dt>Write version</dt><dd>@FormatNumber(_selectedOrder.ApiReadModel.WriteModelVersion)</dd></div>
+                            <div><dt>Read version</dt><dd>@FormatNumber(_selectedOrder.ApiReadModel.ReadModelVersion)</dd></div>
+                            <div><dt>Lag</dt><dd>@FormatLag(_selectedOrder.ApiReadModel.ProjectionLagMilliseconds)</dd></div>
+                        </dl>
+                    </section>
+
+                    <section class="detail-card">
+                        <h4>Timeline hints</h4>
+                        <dl>
+                            <div><dt>Outbox occurred</dt><dd>@FormatDate(_selectedOrder.OutboxMessages.FirstOrDefault()?.OccurredAtUtc)</dd></div>
+                            <div><dt>Outbox processed</dt><dd>@FormatDate(_selectedOrder.OutboxMessages.FirstOrDefault()?.ProcessedAtUtc)</dd></div>
+                            <div><dt>Read projected</dt><dd>@FormatDate(_selectedOrder.ReadModel?.LastProjectedAtUtc)</dd></div>
+                            <div><dt>Last event</dt><dd>@FormatDate(_selectedOrder.ApiReadModel.LastEventOccurredAtUtc)</dd></div>
+                        </dl>
+                    </section>
+                </div>
+            }
+        </article>
+    </section>
+}
+
+@code {
+    private PeriodicTimer? _refreshTimer;
+    private CancellationTokenSource? _refreshLoopCts;
+    private OrderFlowOverviewResponse? _overview;
+    private OrderFlowDetailResponse? _selectedOrder;
+    private Guid? _selectedOrderId;
+    private bool _busy;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+
+        _refreshLoopCts = new CancellationTokenSource();
+        _refreshTimer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = RunRefreshLoopAsync(_refreshLoopCts.Token);
+    }
+
+    private async Task RunRefreshLoopAsync(CancellationToken cancellationToken)
+    {
+        if (_refreshTimer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            while (await _refreshTimer.WaitForNextTickAsync(cancellationToken))
+            {
+                await RefreshAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task CreateDemoOrderAsync()
+    {
+        _busy = true;
+        _errorMessage = null;
+
+        try
+        {
+            var createdOrder = await ApiClient.CreateDemoOrderAsync(CancellationToken.None);
+            if (createdOrder is not null)
+            {
+                _selectedOrderId = createdOrder.OrderId;
+            }
+
+            await RefreshAsync();
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SelectOrderAsync(Guid orderId)
+    {
+        _selectedOrderId = orderId;
+        await LoadSelectedOrderAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _overview = await ApiClient.GetOverviewAsync(CancellationToken.None);
+            _errorMessage = null;
+
+            if (_selectedOrderId is null)
+            {
+                _selectedOrderId = _overview?.RecentOrders.FirstOrDefault()?.OrderId;
+            }
+
+            await LoadSelectedOrderAsync();
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+        }
+    }
+
+    private async Task LoadSelectedOrderAsync()
+    {
+        if (_selectedOrderId is null)
+        {
+            _selectedOrder = null;
+            return;
+        }
+
+        _selectedOrder = await ApiClient.GetOrderFlowAsync(_selectedOrderId.Value, CancellationToken.None);
+    }
+
+    private static string GetStatusClass(string projectionStatus)
+    {
+        return projectionStatus switch
+        {
+            "Projected" => "badge--success",
+            "Pending" => "badge--warning",
+            "Stale" => "badge--danger",
+            _ => "badge--neutral"
+        };
+    }
+
+    private static string GetWorkerCardClass(OrderFlowDetailResponse order)
+    {
+        return order.ProjectionStatus switch
+        {
+            "Projected" => "stage-card--done",
+            "Pending" => "stage-card--active",
+            _ => "stage-card--idle"
+        };
+    }
+
+    private static string GetWorkerMessage(OrderFlowDetailResponse order)
+    {
+        return order.ProjectionStatus switch
+        {
+            "Projected" => "Worker already consumed the outbox message.",
+            "Pending" => "Worker is still waiting to consume or finish processing the outbox message.",
+            "Stale" => "Read side is behind the latest event version.",
+            _ => "Worker has not observed this order yet."
+        };
+    }
+
+    private static string FormatNumber(int? value) => value?.ToString() ?? "-";
+
+    private static string FormatLag(long? milliseconds) => milliseconds is null ? "-" : $"{milliseconds} ms";
+
+    private static string FormatDate(DateTime? value)
+    {
+        return value?.ToLocalTime().ToString("HH:mm:ss.fff") ?? "-";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_refreshLoopCts is not null)
+        {
+            await _refreshLoopCts.CancelAsync();
+            _refreshLoopCts.Dispose();
+        }
+
+        _refreshTimer?.Dispose();
+    }
+}
