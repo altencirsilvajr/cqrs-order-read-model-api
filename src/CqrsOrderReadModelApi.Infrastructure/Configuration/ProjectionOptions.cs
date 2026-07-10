@@ -9,4 +9,6 @@ public sealed class ProjectionOptions
     public int BatchSize { get; set; } = 20;
 
     public int PollIntervalMilliseconds { get; set; } = 500;
+
+    public int ProcessingDelayMilliseconds { get; set; }
 }

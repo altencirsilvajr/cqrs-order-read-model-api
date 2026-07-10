@@ -4,11 +4,13 @@ using CqrsOrderReadModelApi.Application.Orders.PlaceOrder;
 using CqrsOrderReadModelApi.Infrastructure;
 using CqrsOrderReadModelApi.Infrastructure.Persistence;
 using CqrsOrderReadModelApi.Web.Contracts;
+using CqrsOrderReadModelApi.Web.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOrderReadModelApiInfrastructure(builder.Configuration);
+builder.Services.AddScoped<OrderFlowObservabilityReader>();
 
 var app = builder.Build();
 
@@ -78,6 +80,26 @@ app.MapGet("/api/orders/{orderId:guid}", async (
         OrderReadProjectionStatus.Pending => Results.Accepted($"/api/orders/{orderId}", response),
         _ => Results.Ok(response)
     };
+});
+
+app.MapGet("/api/observability/overview", async (
+    int? take,
+    OrderFlowObservabilityReader reader,
+    CancellationToken cancellationToken) =>
+{
+    var overview = await reader.GetOverviewAsync(take ?? 10, cancellationToken);
+    return Results.Ok(overview);
+});
+
+app.MapGet("/api/observability/orders/{orderId:guid}", async (
+    Guid orderId,
+    OrderFlowObservabilityReader reader,
+    CancellationToken cancellationToken) =>
+{
+    var detail = await reader.GetOrderFlowAsync(orderId, cancellationToken);
+    return detail is null
+        ? Results.NotFound()
+        : Results.Ok(detail);
 });
 
 app.Run();

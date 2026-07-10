@@ -44,6 +44,11 @@ public sealed class OrderOutboxProjectionProcessor : IOrderOutboxProjectionProce
                 continue;
             }
 
+            if (_projectionOptions.ProcessingDelayMilliseconds > 0)
+            {
+                await Task.Delay(_projectionOptions.ProcessingDelayMilliseconds, cancellationToken);
+            }
+
             var orderPlaced = JsonSerializer.Deserialize<OrderPlaced>(pendingMessage.Payload)
                 ?? throw new InvalidOperationException(
                     $"Outbox message '{pendingMessage.Id}' could not be deserialized as '{nameof(OrderPlaced)}'.");

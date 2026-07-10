@@ -18,6 +18,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDispos
 
     protected virtual int ProjectionPollIntervalMilliseconds => 500;
 
+    protected virtual int ProjectionProcessingDelayMilliseconds => 0;
+
     public string WriteModelPath => Path.Combine(_databaseRootPath, "write-model.db");
 
     public string ReadModelPath => Path.Combine(_databaseRootPath, "read-model.db");
@@ -34,7 +36,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDispos
                 ["Persistence:WriteModelPath"] = WriteModelPath,
                 ["Persistence:ReadModelPath"] = ReadModelPath,
                 ["Projection:EnableBackgroundWorker"] = EnableBackgroundWorker.ToString(),
-                ["Projection:PollIntervalMilliseconds"] = ProjectionPollIntervalMilliseconds.ToString()
+                ["Projection:PollIntervalMilliseconds"] = ProjectionPollIntervalMilliseconds.ToString(),
+                ["Projection:ProcessingDelayMilliseconds"] = ProjectionProcessingDelayMilliseconds.ToString()
             });
         });
 
